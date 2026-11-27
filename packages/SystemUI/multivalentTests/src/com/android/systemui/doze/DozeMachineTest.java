@@ -22,11 +22,13 @@ import static com.android.systemui.doze.DozeMachine.State.DOZE_AOD_DOCKED;
 import static com.android.systemui.doze.DozeMachine.State.DOZE_AOD_MINMODE;
 import static com.android.systemui.doze.DozeMachine.State.DOZE_PULSE_DONE;
 import static com.android.systemui.doze.DozeMachine.State.DOZE_PULSING;
+import static com.android.systemui.doze.DozeMachine.State.DOZE_PULSING_WITHOUT_UI;
 import static com.android.systemui.doze.DozeMachine.State.DOZE_REQUEST_PULSE;
 import static com.android.systemui.doze.DozeMachine.State.DOZE_SUSPEND_TRIGGERS;
 import static com.android.systemui.doze.DozeMachine.State.FINISH;
 import static com.android.systemui.doze.DozeMachine.State.INITIALIZED;
 import static com.android.systemui.doze.DozeMachine.State.UNINITIALIZED;
+import static com.android.systemui.keyguard.WakefulnessLifecycle.WAKEFULNESS_ASLEEP;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -343,6 +345,25 @@ public class DozeMachineTest extends SysuiTestCase {
 
         verify(mPartMock).transitionTo(DOZE_PULSE_DONE, DOZE);
         assertEquals(DOZE, mMachine.getState());
+    }
+
+    @Test
+    public void testPulseDone_duringBiometricWakeAndUnlock_waitsForDreamToStop() {
+        when(mWakefulnessLifecycle.getWakefulness()).thenReturn(WAKEFULNESS_ASLEEP);
+        mMachine.requestState(INITIALIZED);
+        mMachine.requestPulse(DozeLog.REASON_SENSOR_UDFPS_LONG_PRESS);
+        mMachine.requestState(DOZE_PULSING_WITHOUT_UI);
+        when(mHost.isBiometricWakeAndUnlock()).thenReturn(true);
+
+        mMachine.requestState(DOZE_PULSE_DONE);
+
+        assertEquals(DOZE_PULSE_DONE, mMachine.getState());
+        verify(mPartMock, never()).transitionTo(DOZE_PULSE_DONE, DOZE);
+
+        mMachine.requestState(FINISH);
+
+        verify(mPartMock).transitionTo(DOZE_PULSE_DONE, FINISH);
+        assertEquals(FINISH, mMachine.getState());
     }
 
     @Test
